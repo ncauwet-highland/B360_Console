@@ -85,10 +85,10 @@ Source, in dependency order (lower items depend on higher ones):
       path. Needs Python only on the build machine.
 
   requirements.txt
-      For running the console from source instead of the executable. Pins the
-      two direct dependencies to the versions the shipped executable was built with
-      (pywebview 6.2.1, pyserial 3.5); pip resolves the rest, 10 packages in
-      all. Python 3.8 or newer.
+      For running the console from source instead of the executable. Lists the
+      two direct dependencies (pywebview, pyserial) unpinned, so pip installs
+      the latest versions, as the build scripts do; pip resolves the rest.
+      Python 3.8 or newer.
 
           python -m venv .venv
           .venv\Scripts\activate

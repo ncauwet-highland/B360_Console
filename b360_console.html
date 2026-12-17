@@ -765,6 +765,10 @@ window.b360_link_state = function(state, text){
   } else if (state === 'up'){
     setConnected(true, text);
     writeLine('reconnected to ' + text + ' — send ID to confirm the unit.', 'note');
+  } else if (state === 'dropped'){
+    /* The host stopped reconnecting; the link is closed as if Disconnect was pressed. */
+    setConnected(false);
+    writeLine('link dropped — ' + text + '. Connect again when the board is back.', 'err');
   }
 };
 
@@ -1046,7 +1050,7 @@ function rescan(){
     ports.forEach(function(p){
       var o = document.createElement('option');
       o.value = p.device;
-      o.textContent = p.device + (p.rp2040 ? '  [HighlandTechnology]' : '') +
+      o.textContent = p.device + (p.rp2040 ? '  [Highland Technology]' : '') +
                       (p.description ? '  — ' + p.description : '');
       sel.appendChild(o);
     });

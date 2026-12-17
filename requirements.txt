@@ -6,10 +6,9 @@
 #     python b360_console_app.py                  (builds as B360)
 #     python b360_console_app.py --product B960   (terminal only)
 #
-# Needs Python 3.8 or newer. Versions are pinned to what the shipped
-# shipped executable was built and verified with; pip resolves the transitive
-# dependencies itself (on Windows pywebview pulls in pythonnet, bottle,
-# proxy_tools and cffi).
+# Needs Python 3.8 or newer. Unpinned: use the latest versions, as the build
+# scripts do; pip resolves the transitive dependencies itself (on Windows
+# pywebview pulls in pythonnet, bottle, proxy_tools and cffi).
 #
 # Nothing here is needed to view a capture: b360_wave_viewer.html opens
 # in a browser on its own. Nothing here is needed for a capture over TCP
@@ -20,8 +19,8 @@
 # On Linux or macOS pywebview needs a platform backend as well -- the AppImage
 # build uses Qt: pip install "pywebview[qt]" and set PYWEBVIEW_GUI=qt -- see
 # https://pywebview.flowrl.com/guide/installation.html
-pywebview==6.2.1
+pywebview
 
 # USB serial transport, and the port scan behind the port dropdown. Only the
 # USB path uses it; TCP works without it.
-pyserial==3.5
+pyserial

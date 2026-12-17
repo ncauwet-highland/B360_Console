@@ -276,6 +276,10 @@ STALE_REFRESH_S = 1.0
 #: Reconnect backoff in seconds; the last value repeats for as long as it takes.
 RETRY_BACKOFF = (1.0, 2.0, 4.0, 8.0)
 
+#: A lost USB link is retried this long, then dropped as if Disconnect was
+#: pressed. TCP retries without limit.
+SERIAL_GIVE_UP_S = 10.0
+
 
 # ------------------------------------------------------------- the bridge ---
 
@@ -332,8 +336,11 @@ def guard(fn):
             from b360_link import LinkError
             closed = isinstance(exc, LinkError)
             if closed:
-                self._app.board = None
-                self._app.link_lost()
+                app = self._app
+                board, app.board = app.board, None
+                if board:
+                    board.close()           #< release the socket / COM handle now
+                app.link_lost()
             return {"ok": False, "closed": closed,
                     "error": "%s" % exc if closed else
                              "%s: %s" % (exc.__class__.__name__, exc)}
@@ -354,8 +361,10 @@ class Api:
     def get_defaults(self, opts):
         from b360_link import DEFAULT_EOL_TCP, DEFAULT_EOL_SERIAL
         app = self._app
+        board = app.board
         return {"ok": True,
                 "product": product.P.name,
+                "link": board.name if board else "",   #< "" when not connected
                 "panels": list(panels_on()),
                 "appearance": product.P.appearance,
                 "window_color": app.setting("window_color", ""),
@@ -893,12 +902,20 @@ class App:
                 except Exception:
                     pass
             self.link_js("lost", "link lost")
+            serial = self.link_opts.get("kind") == "serial"
+            give_up = time.monotonic() + SERIAL_GIVE_UP_S
             attempt = 0
             while self.link_want and not self.shutting_down:
                 delay = RETRY_BACKOFF[min(attempt, len(RETRY_BACKOFF) - 1)]
                 waited = 0.0
                 while waited < delay:
                     if not self.link_want or self.shutting_down:
+                        return
+                    if serial and time.monotonic() >= give_up:
+                        self.link_want = False
+                        self.link_js("dropped", "serial://%s did not come back within %g s"
+                                     % (self.link_opts.get("serial_port", ""),
+                                        SERIAL_GIVE_UP_S))
                         return
                     time.sleep(0.25)
                     waited += 0.25
