@@ -9,6 +9,9 @@
 # that, EXCLUDE drops the binaries (send the exe and its .sha256 separately)
 # and the design record, which stays in-house.
 #
+# The Quickstart is not in this repo: send it alongside, from the B960-firmware
+# repository at docs/B360TachView_Quickstart_A1.md.
+#
 # The archive is the commit, not the working tree, so a dirty tree is refused
 # rather than quietly leaving uncommitted edits out of what gets sent.
 set -euo pipefail

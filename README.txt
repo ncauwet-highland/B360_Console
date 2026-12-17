@@ -1,5 +1,5 @@
 ================================================================================
- B360_Console -- the console application and its capture tools
+ B360TachView -- the console application and its capture tools
 ================================================================================
 
 Everything here runs on a PC, not on the board: a terminal plus a waveform
@@ -11,13 +11,13 @@ Self-contained -- nothing outside this folder is imported, and nothing outside
 it imports these. The rest of tools/ is unrelated characterisation and test
 scripts.
 
-User-facing documentation:
-  ../docs/B360_console_Quickstart.docx   how to use it
-  ../docs/b360_console.docx              how it works and why
+Documentation lives in the B960-firmware repository, not here:
+  docs/B360TachView_Quickstart_A1.md  how to use it; goes with a release
+  docs/b360_console_draftOrig.md      how it works and why
 
 
 --------------------------------------------------------------------------------
- THE B360 CONSOLE
+ B360TachView
 --------------------------------------------------------------------------------
 
 Build with:   build_console_exe.bat [PRODUCT]  ->  dist/<exe>.exe
@@ -44,7 +44,8 @@ Source, in dependency order (lower items depend on higher ones):
       and also a command-line tool for scripted runs. Reads in 512-sample
       windows and validates each one: the firmware's reply path is deliberately
       non-blocking and does not retry, so a full TX FIFO means a chunk is not
-      sent and recovery is the host's job (../docs/b360_console_draftOrig.md).
+      sent and recovery is the host's job (B960-firmware:
+      docs/b360_console_draftOrig.md).
 
   b360_console_app.py
       The application. Owns the Board session, creates the two windows, and
