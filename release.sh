@@ -73,22 +73,23 @@ EXE_PATH="dist/$EXE.exe"
 APPIMAGE="dist/$EXE.AppImage"
 
 # --- 3. version ---------------------------------------------------------------
-# version.txt.in holds the version four times and says to change them together;
-# they must agree before anything is tagged.
+# version.txt.in holds the release version (e.g. A1) in the two strings and the
+# numeric R-N.Q as filevers/prodvers (R, N, Q, 0); each pair must agree.
 VFILE=version.txt.in
 tuple_ver()  { grep -oP "^\s*$1=\(\K[0-9, ]+" "$VFILE" | tr -d ' ' | tr , .; }
 string_ver() { grep -oP "StringStruct\('$1', '\K[^']+" "$VFILE"; }
 FILEVERS=$(tuple_ver filevers || true)
 PRODVERS=$(tuple_ver prodvers || true)
-FILEVER_STR=$(string_ver FileVersion || true)
+VERSION=$(string_ver FileVersion || true)
 PRODVER_STR=$(string_ver ProductVersion || true)
-VERSION="$FILEVERS"
-for ver in "$PRODVERS" "$FILEVER_STR" "$PRODVER_STR"; do
-  if [ -z "$VERSION" ] || [ "$ver" != "$VERSION" ]; then
-    die "$VFILE disagrees with itself: filevers=$FILEVERS prodvers=$PRODVERS" \
-        "FileVersion=$FILEVER_STR ProductVersion=$PRODVER_STR -- set all four"
-  fi
-done
+if [ -z "$VERSION" ] || [ "$PRODVER_STR" != "$VERSION" ]; then
+  die "$VFILE: FileVersion=$VERSION ProductVersion=$PRODVER_STR -- set both strings"
+fi
+if [ -z "$FILEVERS" ] || [ "$PRODVERS" != "$FILEVERS" ]; then
+  die "$VFILE: filevers=$FILEVERS prodvers=$PRODVERS -- set both"
+fi
+IFS=. read -r var_rel feat_inc bug_fix _ <<<"$FILEVERS"
+NUMVER="$var_rel-$feat_inc.$bug_fix"           #< R-N.Q
 TAG="$EXE-$VERSION"
 
 echo
@@ -97,10 +98,11 @@ printf '  %-11s %-22s %s\n' \
   Title      "$TITLE"     "" \
   Executable "$EXE.exe"   dist/ \
   AppImage   "$EXE.AppImage" dist/ \
-  Version    "$VERSION"   "$VFILE" \
+  Version    "$VERSION"   "$VFILE   FileVersion/ProductVersion" \
+  R-N.Q      "$NUMVER"    "$VFILE   filevers/prodvers ($FILEVERS)" \
   Tag        "$TAG"       "exe name + version"
 echo
-confirm "Do the product, the exe name and the version agree?" \
+confirm "Do the product, the exe name and the versions agree?" \
   || die "roll them first, then re-run"
 
 # --- 4. build ---------------------------------------------------------------
@@ -112,19 +114,20 @@ if command -v cmd.exe >/dev/null && command -v wslpath >/dev/null \
   ( cd /mnt/c && cmd.exe /c "$bat" "$PRODUCT" ) || die "build failed"
 fi
 
-# Inputs to both builds; each artifact adds its own build script.
+# Inputs to both builds; each artifact adds its own build script and extras.
 BUILD_INPUTS=(b360_console_app.py b360_link.py b360_capture.py product.py
-              b360_console.html b360_wave_viewer.html console.ico "$VFILE"
+              b360_console.html b360_wave_viewer.html console.ico
               products tools/gen_build_files.py)
 
-check_artifact() {  # check_artifact PATH BUILD_SCRIPT -- present, hash matches, not stale
+check_artifact() {  # check_artifact PATH BUILD_SCRIPT [EXTRA_INPUT...] -- present, hash matches, not stale
   local path=$1 script=$2 newer
+  shift 2
   [ -f "$path" ] || die "$path not found -- build it: $script $PRODUCT"
   [ -f "$path.sha256" ] || die "$path.sha256 not found -- the build writes it; rebuild"
   [ "$(cut -d' ' -f1 "$path.sha256")" = "$(sha256sum "$path" | cut -d' ' -f1)" ] \
     || die "$path.sha256 does not match $path -- rebuild"
   # Stale build: a build input in the (clean) tree is newer than the artifact.
-  newer=$(find "${BUILD_INPUTS[@]}" "$script" -type f -newer "$path" 2>/dev/null || true)
+  newer=$(find "${BUILD_INPUTS[@]}" "$script" "$@" -type f -newer "$path" 2>/dev/null || true)
   if [ -n "$newer" ]; then
     sed 's/^/  /' <<<"$newer"
     confirm "The files above changed after $path was built. Stale build? Continue?" \
@@ -132,15 +135,16 @@ check_artifact() {  # check_artifact PATH BUILD_SCRIPT -- present, hash matches,
   fi
 }
 
-check_artifact "$EXE_PATH" build_console_exe.bat
+check_artifact "$EXE_PATH" build_console_exe.bat "$VFILE"   #< only the exe embeds the version
 check_artifact "$APPIMAGE" ./build_console_appimage.sh
 HASH=$(sha256sum "$EXE_PATH" | cut -d' ' -f1)
 APPIMAGE_HASH=$(sha256sum "$APPIMAGE" | cut -d' ' -f1)
 
-# What the exe says it is, from its version resource.
+# What the exe says it is, from its version resource. -n 1: strings skips
+# anything under 4 chars by default, which would hide a version like A1.
 if command -v strings >/dev/null; then
-  emb_ver=$(strings -el "$EXE_PATH" | grep -m1 -A1 -x FileVersion | tail -1 || true)
-  emb_name=$(strings -el "$EXE_PATH" | grep -m1 -A1 -x OriginalFilename | tail -1 || true)
+  emb_ver=$(strings -el -n 1 "$EXE_PATH" | grep -m1 -A1 -x FileVersion | tail -1 || true)
+  emb_name=$(strings -el -n 1 "$EXE_PATH" | grep -m1 -A1 -x OriginalFilename | tail -1 || true)
   if [ "$emb_ver" != "$VERSION" ] || [ "$emb_name" != "$EXE.exe" ]; then
     confirm "$EXE_PATH says it is $emb_name $emb_ver, expected $EXE.exe $VERSION. Stale build? Continue?" \
       || die "aborted"
@@ -150,7 +154,7 @@ else
 fi
 
 if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
-  die "tag $TAG already exists -- roll the version in $VFILE (all four places)"
+  die "tag $TAG already exists -- roll the version in $VFILE (both strings, and filevers/prodvers)"
 fi
 
 # --- 5. tag message ---------------------------------------------------------
@@ -165,6 +169,7 @@ msg=$(mktemp)
 cat > "$msg" <<EOF
 $PRODUCT release $TAG
 
+Version:    $VERSION (file version $NUMVER)
 Built as:   build_console_exe.bat $PRODUCT, ./build_console_appimage.sh $PRODUCT
 Executable: $EXE.exe
 SHA-256:    $HASH
