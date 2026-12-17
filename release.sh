@@ -70,6 +70,7 @@ EOF
 EXE=$(sed -n 1p <<<"$derived")
 TITLE=$(sed -n 2p <<<"$derived")
 EXE_PATH="dist/$EXE.exe"
+APPIMAGE="dist/$EXE.AppImage"
 
 # --- 3. version ---------------------------------------------------------------
 # version.txt.in holds the version four times and says to change them together;
@@ -95,6 +96,7 @@ printf '  %-11s %-22s %s\n' \
   Product    "$PRODUCT"   "products/$(tr '[:upper:]' '[:lower:]' <<<"$PRODUCT").json" \
   Title      "$TITLE"     "" \
   Executable "$EXE.exe"   dist/ \
+  AppImage   "$EXE.AppImage" dist/ \
   Version    "$VERSION"   "$VFILE" \
   Tag        "$TAG"       "exe name + version"
 echo
@@ -110,22 +112,30 @@ if command -v cmd.exe >/dev/null && command -v wslpath >/dev/null \
   ( cd /mnt/c && cmd.exe /c "$bat" "$PRODUCT" ) || die "build failed"
 fi
 
-[ -f "$EXE_PATH" ] || die "$EXE_PATH not found -- build it: build_console_exe.bat $PRODUCT"
-[ -f "$EXE_PATH.sha256" ] || die "$EXE_PATH.sha256 not found -- the build writes it; rebuild"
-HASH=$(sha256sum "$EXE_PATH" | cut -d' ' -f1)
-[ "$(cut -d' ' -f1 "$EXE_PATH.sha256")" = "$HASH" ] \
-  || die "$EXE_PATH.sha256 does not match the exe -- rebuild"
-
-# Stale build: a build input in the (clean) tree is newer than the exe.
+# Inputs to both builds; each artifact adds its own build script.
 BUILD_INPUTS=(b360_console_app.py b360_link.py b360_capture.py product.py
               b360_console.html b360_wave_viewer.html console.ico "$VFILE"
-              products tools/gen_build_files.py build_console_exe.bat)
-newer=$(find "${BUILD_INPUTS[@]}" -type f -newer "$EXE_PATH" 2>/dev/null || true)
-if [ -n "$newer" ]; then
-  sed 's/^/  /' <<<"$newer"
-  confirm "The files above changed after $EXE_PATH was built. Stale build? Continue?" \
-    || die "aborted"
-fi
+              products tools/gen_build_files.py)
+
+check_artifact() {  # check_artifact PATH BUILD_SCRIPT -- present, hash matches, not stale
+  local path=$1 script=$2 newer
+  [ -f "$path" ] || die "$path not found -- build it: $script $PRODUCT"
+  [ -f "$path.sha256" ] || die "$path.sha256 not found -- the build writes it; rebuild"
+  [ "$(cut -d' ' -f1 "$path.sha256")" = "$(sha256sum "$path" | cut -d' ' -f1)" ] \
+    || die "$path.sha256 does not match $path -- rebuild"
+  # Stale build: a build input in the (clean) tree is newer than the artifact.
+  newer=$(find "${BUILD_INPUTS[@]}" "$script" -type f -newer "$path" 2>/dev/null || true)
+  if [ -n "$newer" ]; then
+    sed 's/^/  /' <<<"$newer"
+    confirm "The files above changed after $path was built. Stale build? Continue?" \
+      || die "aborted"
+  fi
+}
+
+check_artifact "$EXE_PATH" build_console_exe.bat
+check_artifact "$APPIMAGE" ./build_console_appimage.sh
+HASH=$(sha256sum "$EXE_PATH" | cut -d' ' -f1)
+APPIMAGE_HASH=$(sha256sum "$APPIMAGE" | cut -d' ' -f1)
 
 # What the exe says it is, from its version resource.
 if command -v strings >/dev/null; then
@@ -155,9 +165,11 @@ msg=$(mktemp)
 cat > "$msg" <<EOF
 $PRODUCT release $TAG
 
-Built as:   build_console_exe.bat $PRODUCT
+Built as:   build_console_exe.bat $PRODUCT, ./build_console_appimage.sh $PRODUCT
 Executable: $EXE.exe
 SHA-256:    $HASH
+AppImage:   $EXE.AppImage
+SHA-256:    $APPIMAGE_HASH
 EOF
 # Only claim a checklist sign-off when there actually is one.
 if [ -n "$CHECKLIST" ]; then
@@ -190,17 +202,11 @@ if confirm "Build the source archive for $TAG?"; then
   EXTRA_ASSETS+=("$src_zip")
 fi
 
-# The Linux build, if one is lying in dist/ -- only on request, it may be old.
-APPIMAGE="dist/$EXE.AppImage"
-if [ -f "$APPIMAGE" ] && confirm "Also attach $APPIMAGE (built $(date -r "$APPIMAGE" +'%F %R'))?"; then
-  EXTRA_ASSETS+=("$APPIMAGE")
-  if [ -f "$APPIMAGE.sha256" ]; then EXTRA_ASSETS+=("$APPIMAGE.sha256"); fi
-fi
-
 # --- 7. GitHub Release ------------------------------------------------------
 echo
 confirm "Create the GitHub Release for $TAG?" || { echo "Done (tag only)."; exit 0; }
-command -v gh >/dev/null || die "gh not installed -- release assets: $EXE_PATH $EXE_PATH.sha256 ${EXTRA_ASSETS[*]}"
+ASSETS=("$EXE_PATH" "$EXE_PATH.sha256" "$APPIMAGE" "$APPIMAGE.sha256" "${EXTRA_ASSETS[@]}")
+command -v gh >/dev/null || die "gh not installed -- release assets: ${ASSETS[*]}"
 
 ask NOTES "Release notes file (blank = use the tag message)" ""
 notes_arg=()
@@ -213,7 +219,7 @@ fi
 pre_arg=()
 if confirm "Mark as pre-release?"; then pre_arg=(--prerelease); fi
 
-run gh release create "$TAG" "$EXE_PATH" "$EXE_PATH.sha256" "${EXTRA_ASSETS[@]}" \
+run gh release create "$TAG" "${ASSETS[@]}" \
   --title "$TITLE $VERSION" "${notes_arg[@]}" "${pre_arg[@]}"
 
 echo "Done: $TAG"
