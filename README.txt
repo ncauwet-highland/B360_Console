@@ -1,5 +1,5 @@
 ================================================================================
- B360_Console -- the console application and its capture tools
+ B360TachView -- the console application and its capture tools
 ================================================================================
 
 Everything here runs on a PC, not on the board: a terminal plus a waveform
@@ -11,21 +11,22 @@ Self-contained -- nothing outside this folder is imported, and nothing outside
 it imports these. The rest of tools/ is unrelated characterisation and test
 scripts.
 
-User-facing documentation:
-  ../docs/B360_console_Quickstart.docx   how to use it
-  ../docs/b360_console.docx              how it works and why
+Documentation lives in the B960-firmware repository, not here:
+  docs/B360TachView_Quickstart_A1.md  how to use it; goes with a release
+  docs/b360_console_draftOrig.md      how it works and why
 
 
 --------------------------------------------------------------------------------
- THE B360 CONSOLE
+ B360TachView
 --------------------------------------------------------------------------------
 
-Build with:   build_console_exe.bat [PRODUCT]  ->  dist/<product>_console.exe
-              no argument builds B360; "build_console_exe.bat B960" builds the
-              terminal-only B960. See PRODUCTS below.
+Build with:   build_console_exe.bat [PRODUCT]  ->  dist/<exe>.exe
+              no argument builds B360 as dist/B360TachView.exe;
+              "build_console_exe.bat B960" builds the terminal-only
+              dist/b960_console.exe. See PRODUCTS below.
 
      Linux:   ./build_console_appimage.sh [PRODUCT]
-                                  ->  dist/<product>_console.AppImage
+                                  ->  dist/<exe>.AppImage
               Same products, same generator. See LINUX below.
 
 Source, in dependency order (lower items depend on higher ones):
@@ -43,7 +44,8 @@ Source, in dependency order (lower items depend on higher ones):
       and also a command-line tool for scripted runs. Reads in 512-sample
       windows and validates each one: the firmware's reply path is deliberately
       non-blocking and does not retry, so a full TX FIFO means a chunk is not
-      sent and recovery is the host's job (../docs/b360_console_draftOrig.md).
+      sent and recovery is the host's job (B960-firmware:
+      docs/b360_console_draftOrig.md).
 
   b360_console_app.py
       The application. Owns the Board session, creates the two windows, and
@@ -73,6 +75,10 @@ Source, in dependency order (lower items depend on higher ones):
       a binary with blank Properties -> Details is what an unidentified file
       looks like.
 
+      console.ico is generated from logo.png by tools/make_icon.py (needs
+      Pillow): the logo's hills and sun, no lettering, stretched to fill the
+      square. Rerun it rather than editing the .ico; --help has the knobs.
+
   build_console_exe.bat
       Creates a throwaway venv in %TEMP% (your system Python is untouched),
       builds the one-file executable, runs its self-test, and writes the
@@ -80,10 +86,10 @@ Source, in dependency order (lower items depend on higher ones):
       path. Needs Python only on the build machine.
 
   requirements.txt
-      For running the console from source instead of the executable. Pins the
-      two direct dependencies to the versions the shipped executable was built with
-      (pywebview 6.2.1, pyserial 3.5); pip resolves the rest, 10 packages in
-      all. Python 3.8 or newer.
+      For running the console from source instead of the executable. Lists the
+      two direct dependencies (pywebview, pyserial) unpinned, so pip installs
+      the latest versions, as the build scripts do; pip resolves the rest.
+      Python 3.8 or newer.
 
           python -m venv .venv
           .venv\Scripts\activate
@@ -102,9 +108,9 @@ Source, in dependency order (lower items depend on higher ones):
       files.
 
 Diagnostics that need no board:
-  dist\b360_console.exe --selftest     assemble and exit; reports both pages,
+  dist\B360TachView.exe --selftest     assemble and exit; reports both pages,
                                        the modules, pywebview and pyserial
-  dist\b360_console.exe --smoke 5      open both windows, then close them
+  dist\B360TachView.exe --smoke 5      open both windows, then close them
   dist\b960_console.exe --contrast-sweep
                                        check the colour wheel's palette over
                                        ~2600 colours (needs a display)
@@ -117,9 +123,11 @@ Diagnostics that need no board:
 --------------------------------------------------------------------------------
 
 Plain CSV, "time,voltage,comparator", with "#" metadata comment lines above the
-header:
+header. The first line names what took it: "# B360TachView waveform capture"
+from the B360 application, "# B360 waveform capture" from b360_capture.py run
+on its own:
 
-  # B360 waveform capture
+  # B360TachView waveform capture
   # source: tcp://B360-0004.local:5007 (192.168.0.123)
   # sample_rate_hz: 10000
   # samples: 4096 (from address 0)
@@ -191,18 +199,19 @@ module, sys.exit(2) for usage and connection errors.
 One source tree builds a console for several products. The product name is a
 build argument, and everything the operator can see is derived from it:
 
-    build_console_exe.bat          ->  dist\b360_console.exe   (terminal + viewer)
+    build_console_exe.bat          ->  dist\B360TachView.exe  (terminal + viewer)
     build_console_exe.bat B960     ->  dist\b960_console.exe   (terminal only,
                                                                colour wheel)
 
   products\<name>.json  "name", "blurb" (the exe's Properties -> Details
-                        description), "panels" and, optionally, "appearance".
-                        Copy TEMPLATE.json to add one. An unknown name fails the
-                        build rather than quietly producing the default.
+                        description), "panels" and, optionally, "appearance"
+                        and "app". Copy TEMPLATE.json to add one. An unknown
+                        name fails the build rather than quietly producing the
+                        default.
 
   product.py            resolves the active product and derives the rest: the
-                        exe name, window titles, Documents\<name> captures, the
-                        <name>_capture_<stamp>.csv prefix and the PNG fallback
+                        exe name, window titles, the Documents\... captures
+                        folder, the capture file prefix and the PNG fallback
                         name. Stdlib only, so b360_capture.py can stay a
                         standalone CLI with no dependency on the application.
 
@@ -210,9 +219,31 @@ Identifiers are NOT derived. Module names, page filenames and the JS bridge
 names (b360_event, b360_link_state, window.B360_PRELOAD) are a Python<->HTML
 contract, not branding, and keep their b360_ prefix whatever the product.
 
-The pages carry {{PRODUCT}}, {{EXE}} and {{BINARY}} tokens ({{BINARY}} is the
-file the operator runs: <exe>.exe on Windows, <exe>.AppImage elsewhere), substituted in read_asset() --
-the one place a page is loaded. --selftest fails if any token survives.
+  APP NAME -- by default the application is "<name> Console", built as
+  <lowercase>_console.exe. A profile may name it instead with "app": B360's
+  is "B360TachView", so the B360 build is B360TachView.exe and its windows
+  are "B360TachView [Highland Technology]" and "B360TachView Waveform
+  [Highland Technology]". Its captures go to Documents\B360TachView captures
+  as B360TachView_capture_<stamp>.csv, and an untitled plot saves as
+  B360TachView_waveform_<stamp>.png. Every capture starts "# B360TachView
+  waveform capture", and the viewer's heading is "B360TachView Waveform
+  Viewer". Without "app" these are Documents\<name> captures,
+  <lowercase>_capture_<stamp>.csv, "# <name> waveform capture",
+  <name>_waveform_<stamp>.png and "<name> Waveform Viewer".
+
+  "app" renames the application, not the device: the B360-1234.local host
+  hint keeps the product name, as does b360_capture.py run on its own. Nor
+  does it rename the settings file
+  (<config>\b360_console\settings.json): that is one file shared by every
+  product, with a section per product, so two consoles open at once do not
+  overwrite each other.
+
+The pages carry {{PRODUCT}}, {{TITLE}}, {{BRAND}}, {{EXE}} and {{BINARY}}
+tokens, substituted in read_asset() -- the one place a page is loaded.
+{{PRODUCT}} is the device ("B360"), {{TITLE}} the application ("B360TachView",
+"B960 Console"), {{BRAND}} the same without a generic " Console" ("B960"), and
+{{BINARY}} the file the operator runs: <exe>.exe on Windows, <exe>.AppImage
+elsewhere. --selftest fails if any token survives.
 
   PANELS -- optional GUI windows beyond the terminal, listed in PANELS in
   b360_console_app.py and selected per product. "waveform" is the only one
@@ -248,7 +279,7 @@ Run from source with a product:  python b360_console_app.py --product B960
  LINUX
 --------------------------------------------------------------------------------
 
-    ./build_console_appimage.sh          ->  dist/b360_console.AppImage
+    ./build_console_appimage.sh          ->  dist/B360TachView.AppImage
     ./build_console_appimage.sh B960     ->  dist/b960_console.AppImage
 
 The AppImage is the Linux counterpart of the .exe: one file, nothing to

@@ -323,7 +323,8 @@ def main(argv=None):
     path = args.csv or default_name()
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(text)
-    rows = text.count("\n") - text.count("\n#") - 1
+    rows = sum(1 for ln in text.splitlines()
+               if ln and not ln.startswith("#")) - 1     #< minus the CSV header
     print("wrote %s (%d rows)" % (path, rows))
     return 0
 

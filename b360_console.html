@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{PRODUCT}} Console</title>
+<title>{{TITLE}} [Highland Technology]</title>
 <!--
   Terminal page for the {{PRODUCT}} console application.
 
@@ -143,7 +143,7 @@ footer{flex:none;display:flex;gap:8px;align-items:center;padding:8px 12px;
 <body>
 
 <header>
-  <h1>{{PRODUCT}} Console</h1>
+  <h1>{{TITLE}}</h1>
   <select id="kind">
     <option value="tcp">TCP</option>
     <option value="serial">USB serial</option>
@@ -765,6 +765,10 @@ window.b360_link_state = function(state, text){
   } else if (state === 'up'){
     setConnected(true, text);
     writeLine('reconnected to ' + text + ' — send ID to confirm the unit.', 'note');
+  } else if (state === 'dropped'){
+    /* The host stopped reconnecting; the link is closed as if Disconnect was pressed. */
+    setConnected(false);
+    writeLine('link dropped — ' + text + '. Connect again when the board is back.', 'err');
   }
 };
 
@@ -1046,7 +1050,7 @@ function rescan(){
     ports.forEach(function(p){
       var o = document.createElement('option');
       o.value = p.device;
-      o.textContent = p.device + (p.rp2040 ? '  [HighlandTechnology]' : '') +
+      o.textContent = p.device + (p.rp2040 ? '  [Highland Technology]' : '') +
                       (p.description ? '  — ' + p.description : '');
       sel.appendChild(o);
     });
@@ -1136,11 +1140,11 @@ function boot(){
     if (d.eol_serial) eolDefaults.serial = d.eol_serial;
     if (d.eol) { $('eol').value = d.eol; eolPinned = true; }
     if (d.kind) { $('kind').value = d.kind; $('kind').onchange(); }
-    writeLine('{{PRODUCT}} console ready. Connect to begin.', 'note');
+    writeLine('{{TITLE}} ready. Connect to begin.', 'note');
     writeLine('The board allows one connection at a time — close PuTTY or '
             + 'TeraTerm first.', 'note');
   }).catch(function(){
-    writeLine('{{PRODUCT}} console ready. Connect to begin.', 'note');
+    writeLine('{{TITLE}} ready. Connect to begin.', 'note');
   });
 }
 

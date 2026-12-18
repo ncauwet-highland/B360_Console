@@ -21,10 +21,10 @@ Closing the waveform window hides it rather than destroying it, so the traces
 loaded in it survive being closed and reopened.
 
 Usage:
-    b360_console.exe [capture.csv ...]
-    b360_console.exe --selftest            # assemble and exit, no window
-    b360_console.exe --smoke 4             # open, then close after 4 seconds
-    b360_console.exe --contrast-sweep      # check the colour wheel's palette
+    B360TachView.exe [capture.csv ...]
+    B360TachView.exe --selftest            # assemble and exit, no window
+    B360TachView.exe --smoke 4             # open, then close after 4 seconds
+    b960_console.exe --contrast-sweep      # check the colour wheel's palette
 """
 
 import base64
@@ -82,7 +82,7 @@ asset = product.asset           #< re-exported; product.py owns it (see its docs
 def read_asset(name):
     """Read a bundled page with the product tokens filled in.
 
-    The one choke point for loading a page, so {{PRODUCT}}/{{EXE}} cannot be
+    The one choke point for loading a page, so the product tokens cannot be
     missed. inject() splices preloaded CSV in afterwards, which is the right
     order: data must never be token-substituted.
     """
@@ -276,6 +276,10 @@ STALE_REFRESH_S = 1.0
 #: Reconnect backoff in seconds; the last value repeats for as long as it takes.
 RETRY_BACKOFF = (1.0, 2.0, 4.0, 8.0)
 
+#: A lost USB link is retried this long, then dropped as if Disconnect was
+#: pressed. TCP retries without limit.
+SERIAL_GIVE_UP_S = 10.0
+
 
 # ------------------------------------------------------------- the bridge ---
 
@@ -292,7 +296,6 @@ RETRY_BACKOFF = (1.0, 2.0, 4.0, 8.0)
 PANELS = {
     "waveform": {
         "page":   "b360_wave_viewer.html",
-        "title":  "%s Waveform",          #< % the product name
         "label":  "the waveform viewer",  #< how a refusal names it
         "ui":     ("plotwin", "capbar", "wfhint"),   #< console elements it owns
         "writes": False,
@@ -333,8 +336,11 @@ def guard(fn):
             from b360_link import LinkError
             closed = isinstance(exc, LinkError)
             if closed:
-                self._app.board = None
-                self._app.link_lost()
+                app = self._app
+                board, app.board = app.board, None
+                if board:
+                    board.close()           #< release the socket / COM handle now
+                app.link_lost()
             return {"ok": False, "closed": closed,
                     "error": "%s" % exc if closed else
                              "%s: %s" % (exc.__class__.__name__, exc)}
@@ -355,8 +361,10 @@ class Api:
     def get_defaults(self, opts):
         from b360_link import DEFAULT_EOL_TCP, DEFAULT_EOL_SERIAL
         app = self._app
+        board = app.board
         return {"ok": True,
                 "product": product.P.name,
+                "link": board.name if board else "",   #< "" when not connected
                 "panels": list(panels_on()),
                 "appearance": product.P.appearance,
                 "window_color": app.setting("window_color", ""),
@@ -503,13 +511,13 @@ class Api:
                                window=int(opts.get("window") or cap.DEFAULT_WINDOW),
                                retries=int(opts.get("retries") or 2),
                                progress=progress, echo=echo,
-                               product=product.P.name)
+                               product=product.P.brand)
         finally:
             flush()
             app.capturing = False
 
         if app.board_id:
-            banner = "# %s waveform capture\n" % product.P.name
+            banner = "# %s waveform capture\n" % product.P.brand
             text = text.replace(banner, banner + "# board: %s\n" % app.board_id, 1)
 
         stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -553,7 +561,7 @@ class Api:
             if step > 0:
                 rate = 1.0 / step
 
-        head = ["# %s waveform capture" % product.P.name]
+        head = ["# %s waveform capture" % product.P.brand]
         if app.board_id:
             head.append("# board: %s" % app.board_id)
         if app.board:
@@ -894,12 +902,20 @@ class App:
                 except Exception:
                     pass
             self.link_js("lost", "link lost")
+            serial = self.link_opts.get("kind") == "serial"
+            give_up = time.monotonic() + SERIAL_GIVE_UP_S
             attempt = 0
             while self.link_want and not self.shutting_down:
                 delay = RETRY_BACKOFF[min(attempt, len(RETRY_BACKOFF) - 1)]
                 waited = 0.0
                 while waited < delay:
                     if not self.link_want or self.shutting_down:
+                        return
+                    if serial and time.monotonic() >= give_up:
+                        self.link_want = False
+                        self.link_js("dropped", "serial://%s did not come back within %g s"
+                                     % (self.link_opts.get("serial_port", ""),
+                                        SERIAL_GIVE_UP_S))
                         return
                     time.sleep(0.25)
                     waited += 0.25
@@ -968,7 +984,7 @@ class App:
         html = inject(read_asset(PANELS["waveform"]["page"]), self.preload)
         self.plot_url = write_temp(html, "wave")
         self.plot = webview.create_window(
-            PANELS["waveform"]["title"] % product.P.name,
+            product.P.waveform_title,
             url=file_url(self.plot_url),
             js_api=self.api, width=1180, height=780, min_size=(760, 520),
             text_select=True)
@@ -1192,7 +1208,7 @@ def main(argv):
     # and no transcript can be copied out. The pages narrow it back down to the
     # parts worth copying; see the selection rules in b360_console.html.
     app.console = webview.create_window(
-        product.P.title, url=file_url(console_url), js_api=app.api,
+        product.P.window_title, url=file_url(console_url), js_api=app.api,
         width=1040, height=720, min_size=(680, 440), text_select=True)
 
     def console_closing():

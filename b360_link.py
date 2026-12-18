@@ -289,14 +289,16 @@ class SerialTransport(_Reader):
                             % (self.name, exc.__class__.__name__, exc))
 
     def _recv(self, wait):
-        n = self._port.in_waiting
-        if not n:
-            if wait:
-                time.sleep(min(wait, 0.02))
+        # in_waiting raises too once the port has gone (SerialException on
+        # Windows, OSError on Linux), so it is a link error like a failed read.
+        try:
             n = self._port.in_waiting
             if not n:
-                return b""
-        try:
+                if wait:
+                    time.sleep(min(wait, 0.02))
+                n = self._port.in_waiting
+                if not n:
+                    return b""
             return self._port.read(n)
         except Exception as exc:
             raise LinkError("read from %s failed: %s" % (self.name, exc))
