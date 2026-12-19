@@ -6,3 +6,7 @@ gen/
 dist/*.AppImage
 dist/*.AppImage.sha256
 # dist/*
+dist/B360TachView_A1/*.AppImage
+dist/B360TachView_A1/*.AppImage.sha256
+dist/*.zip
+dist/B360TachView_A1/*.zip
